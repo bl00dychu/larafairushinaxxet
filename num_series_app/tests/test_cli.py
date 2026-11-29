@@ -93,6 +93,50 @@ class TestCLI:
 
         assert "list" in result.stdout
         assert "deque" in result.stdout
+
+    def test_multiple_windows(self):
+
+        result = run_cli(
+            "--kind", "random",
+            "--n", "50",
+            "--window", "5", "10", "20",
+            "--seed", "42"
+        )
+
+        assert result.returncode == 0, result.stderr
+
+        assert "SMA list (window=5)" in result.stdout
+        assert "SMA list (window=10)" in result.stdout
+        assert "SMA list (window=20)" in result.stdout
+
+        assert "Лучшее окно" in result.stdout
+
+    def test_invalid_windows_are_skipped(self):
+
+        result = run_cli(
+            "--kind", "random",
+            "--n", "50",
+            "--window", "0", "5", "100",
+            "--seed", "42"
+        )
+
+        assert result.returncode == 0, result.stderr
+
+        assert "Предупреждение" in result.stderr
+
+        assert "SMA list (window=5)" in result.stdout
+
+    def test_all_invalid_windows_fail(self):
+
+        result = run_cli(
+            "--n", "50",
+            "--window", "0", "100"
+        )
+
+        assert result.returncode == 1
+
+        assert "нет допустимых окон" in result.stderr
+        
 class TestCLIIO:
     def test_save_then_load(self, tmp_path):
 

@@ -11,6 +11,7 @@ from .generator import (
     random_series,
     sine_series,
     trend_series,
+    var12_series
 )
 from .stats import (
     mean,
@@ -40,6 +41,8 @@ from .io_file import (
     load_series_auto,
 )
 
+from .var12 import best_window_by_rmse
+
 __all__ = [
     "random_series",
     "sine_series",
@@ -61,6 +64,8 @@ __all__ = [
     "load_series_txt",
     "load_series_csv",
     "load_series_auto",
+    "var12_series",
+    "best_window_by_rmse",
 ]
 
 __version__ = "1.1.0"

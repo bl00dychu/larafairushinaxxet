@@ -13,6 +13,8 @@ from num_series import (
     simple_moving_average,
     centered_moving_average,
     exponential_moving_average,
+    var12_series,
+    best_window_by_rmse,
 )
 from num_series.generator import _validate_n
 from num_series.deque_average import (
@@ -264,6 +266,51 @@ def main() -> int:
     )
 
     return 0 if failed == 0 else 1
+
+@check("вариант 12: генератор")
+def _check_var12_generator():
+
+    data = var12_series(500, seed=42)
+
+    assert len(data) == 500
+
+    assert all(
+        isinstance(value, float)
+        for value in data
+    )
+
+    assert all(
+        0 <= value < 100
+        for value in data
+    )
+
+    assert data == var12_series(500, seed=42)
+
+
+@check("вариант 12: поиск лучшего окна")
+def _check_var12_best_window():
+
+    data = [1, 2, 3, 4, 5]
+
+    best, scores = best_window_by_rmse(
+        data,
+        [0, 1, 2, 99]
+    )
+
+    assert best == 1
+
+    assert _approx(scores[1], 0.0)
+
+    assert _approx(scores[2], 0.5)
+
+    assert set(scores) == {1, 2}
+
+    assert _raises(
+        lambda: best_window_by_rmse(
+            data,
+            [0, 99]
+        )
+    )
 
 if __name__ == "__main__":
     raise SystemExit(main())

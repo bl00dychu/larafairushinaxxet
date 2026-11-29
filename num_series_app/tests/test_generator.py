@@ -4,7 +4,8 @@ from num_series.generator import (
     _validate_n,
     random_series,
     sine_series,
-    trend_series
+    trend_series,
+    var12_series,
 )
 class TestValidateN:
     @pytest.mark.parametrize(
@@ -144,4 +145,44 @@ class TestTrendSeries:
         assert (
             trend_series(10, noise=0.5, seed=3)
             == trend_series(10, noise=0.5, seed=3)
+        )
+
+class TestVariant12Series:
+
+    def test_length(self):
+
+        data = var12_series(500, seed=42)
+
+        assert len(data) == 500
+
+    def test_reproducible(self):
+
+        assert (
+            var12_series(500, seed=42)
+            == var12_series(500, seed=42)
+        )
+
+    def test_different_seeds(self):
+
+        assert (
+            var12_series(100, seed=1)
+            != var12_series(100, seed=2)
+        )
+
+    def test_values_in_range(self):
+
+        data = var12_series(500, seed=42)
+
+        assert all(
+            0 <= value < 100
+            for value in data
+        )
+
+    def test_float_type(self):
+
+        data = var12_series(500, seed=42)
+
+        assert all(
+            isinstance(value, float)
+            for value in data
         )

@@ -1,13 +1,11 @@
-"""CLI приложения для генерации, загрузки и анализа числовых рядов.
-Примеры:
-  python -m pip install pytest
-  python -m pytest
-  python main.py --kind sine --n 20 --window 3 --alpha 0.3 --seed 7
-  python main.py --kind random --n 1000 --window 10 --benchmark
-  python main.py --kind random --n 50 --save data/random.json
-  python main.py --load data/random.json --window 5
-  python main.py --load data/series.csv --window 5
-  python main.py --kind trend --n 30 --export out.csv
+"""
+Главный файл приложения.
+Обработка числовых рядов:
+- генерация;
+- статистический анализ;
+- скользящие средние;
+- сохранение и загрузка файлов;
+- замер производительности.
 """
 from __future__ import annotations
 import argparse
@@ -25,7 +23,11 @@ from num_series import (
     save_series_json,
     load_series_auto,
     benchmark_moving_average,
+    var12_series,
+    simple_moving_average_deque_classic,
+    best_window_by_rmse,
 )
+
 def build_series(
     kind: str,
     n: int,
@@ -34,10 +36,8 @@ def build_series(
     """Генерирует числовой ряд заданного типа."""
 
     if kind == "random":
-        return random_series(
+        return var12_series(
             n,
-            low=-50,
-            high=50,
             seed=seed
         )
 
@@ -206,14 +206,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--kind",
         choices=["random", "sine", "trend"],
-        default="sine",
+        default="random",
         help="тип генерируемого ряда"
     )
 
     parser.add_argument(
         "--n",
         type=int,
-        default=20,
+        default=500,
         help="количество точек в ряде"
     )
 
@@ -245,15 +245,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--window",
         type=int,
-        default=3,
-        help="размер окна SMA"
+        nargs="+",
+        default=[10],
+        metavar="K",
+        help="одно или несколько размеров окна SMA"
     )
 
     parser.add_argument(
         "--alpha",
         type=float,
-        default=0.3,
-        help="коэффициент сглаживания EMA"
+        default=None,
+        help="коэффициент сглаживания EMA; по умолчанию 2/(window+1)"
     )
 
     parser.add_argument(
@@ -313,45 +315,118 @@ def main(
             )
 
             return 1
-    # Расчёт статистики и скользящих средних
+        
+   # Проверка окон
+    valid_windows = []
+
+    for window in args.window:
+
+        if window < 1 or window > len(data):
+
+            print(
+                f"Предупреждение: окно {window} "
+                f"больше длины ряда ({len(data)}). "
+                "Окно пропускается.",
+                file=sys.stderr
+            )
+
+            continue
+
+        if window not in valid_windows:
+            valid_windows.append(window)
+
+    if not valid_windows:
+
+        print(
+            "Ошибка анализа: нет допустимых окон",
+            file=sys.stderr
+        )
+
+        return 1
+
+    # Расчёт статистики
     try:
+
         stats = summarize(data)
 
-        sma = simple_moving_average(
+        # Поиск лучшего окна
+        best_window, rmse_scores = best_window_by_rmse(
             data,
-            args.window
+            valid_windows
         )
 
-        ema = exponential_moving_average(
-            data,
-            args.alpha
-        )
+        results = {}
 
-        cma = (
-            centered_moving_average(
+        # Расчёты для каждого окна
+        for window in valid_windows:
+
+            sma_list = simple_moving_average(
                 data,
-                args.window
+                window
             )
-            if args.window % 2 == 1
-            else None
-        )
+
+            sma_deque = simple_moving_average_deque_classic(
+                data,
+                window
+            )
+
+            alpha = (
+                args.alpha
+                if args.alpha is not None
+                else 2.0 / (window + 1)
+            )
+
+            ema = exponential_moving_average(
+                data,
+                alpha
+            )
+
+            cma = (
+                centered_moving_average(data, window)
+                if window % 2 == 1
+                else None
+            )
+
+            timings = (
+                benchmark_moving_average(
+                    data,
+                    window,
+                    repeats=1000
+                )
+                if args.benchmark
+                else None
+            )
+
+            results[window] = {
+                "sma_list": sma_list,
+                "sma_deque": sma_deque,
+                "ema": ema,
+                "cma": cma,
+                "alpha": alpha,
+                "timings": timings
+            }
 
     except ValueError as err:
+
         print(
             f"Ошибка анализа: {err}",
             file=sys.stderr
         )
 
         return 1
-    # Экспорт в CSV
+
+    # Экспорт CSV: первое допустимое окно
     if args.export:
 
+        first_window = valid_windows[0]
+
         try:
+
             export_series_csv(
                 args.export,
                 data,
-                sma,
-                ema
+                results[first_window]["sma_list"],
+                results[first_window]["ema"]
             )
 
             print(
@@ -359,12 +434,14 @@ def main(
             )
 
         except ValueError as err:
+
             print(
                 f"Ошибка экспорта: {err}",
                 file=sys.stderr
             )
 
             return 1
+        
     # Вывод результатов
     print_header(source)
 
@@ -375,52 +452,65 @@ def main(
         data
     )
 
-    print_series(
-        f"SMA (window={args.window})",
-        sma
-    )
+    # Вывод результатов для каждого окна
+    for window in valid_windows:
 
-    print_series(
-        f"EMA (alpha={args.alpha})",
-        ema
-    )
+        result = results[window]
 
-    if cma is not None:
+        print("\n" + "=" * 60)
+
+        print(f"Результаты для окна k = {window}")
+
         print_series(
-            f"Центрированное MA (window={args.window})",
-            cma
-        )
-    # Бенчмарк
-    if args.benchmark:
-
-        print("\n" + "-" * 60)
-
-        print(
-            "Замер времени выполнения SMA "
-            "(среднее за 1000 повторов):"
+            f"SMA list (window={window})",
+            result["sma_list"]
         )
 
-        timings = benchmark_moving_average(
-            data,
-            args.window,
-            repeats=1000
+        print_series(
+            f"SMA deque (window={window})",
+            result["sma_deque"]
         )
 
-        print(
-            f"list  : {timings['list']:.8f} с"
+        print_series(
+            f"EMA (window={window}, alpha={result['alpha']:.4f})",
+            result["ema"]
         )
 
-        print(
-            f"deque : {timings['deque']:.8f} с"
-        )
+        if result["cma"] is not None:
 
-        if timings["deque"] > 0:
-            print(
-                "Отношение (list/deque): "
-                f"{timings['list'] / timings['deque']:.2f}"
+            print_series(
+                f"CMA (window={window})",
+                result["cma"]
             )
+
+        print(
+            f"СКО для окна {window}: "
+            f"{rmse_scores[window]:.6f}"
+        )
+
+        if result["timings"] is not None:
+
+            print("Время выполнения SMA:")
+
+            print(
+                f"list: {result['timings']['list']:.8f} с"
+            )
+
+            print(
+                f"deque: {result['timings']['deque']:.8f} с"
+            )
+
+    print("\n" + "=" * 60)
+
+    print(
+        f"Лучшее окно: {best_window}"
+    )
+
+    print(
+        f"Минимальное СКО: {rmse_scores[best_window]:.6f}"
+    )
+
     print_footer()
-    return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())

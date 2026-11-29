@@ -47,6 +47,23 @@ def random_series(
         for _ in range(int(n))
     ]
 
+def var12_series(
+    n: int = 500,
+    seed: Optional[int] = None
+ ) -> List[float]:
+    """Сформировать ряд варианта 12 из равномерного распределения [0, 100).
+    Значения создаются как ``random() * 100``: верхняя граница 100 не
+    включается. Локальный ``Random(seed)`` обеспечивает воспроизводимость.
+    """
+    _validate_n(n)
+    rng = random.Random(seed)
+    return [
+        rng.random() * 100.0 
+        for _ in range(int(n))
+    ]
+
+__all__ = ["_validate_n", "random_series", "sine_series", "trend_series", "variant12_series"]
+
 def sine_series(
     n: int,
     amplitude: float = 1.0,
