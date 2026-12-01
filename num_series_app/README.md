@@ -108,7 +108,7 @@ python main.py --kind trend --n 100 --window 5 10
 
 ```bash
     python main.py --kind random --n 100 #случайный ряд
-    python main.py --kind sine --n 100 #синусоидальный ряд
+python main.py --kind sine --n 100 #синусоидальный ряд
     python main.py --kind trend --n 100 #ряд с линейным трендом
 ```
 ## 5.2. Несколько окон через CLI

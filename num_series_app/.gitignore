@@ -1,0 +1,18 @@
+# кэш питона
+__pycache__/
+*.py[cod]
+
+# кэш пайтест
+.pytest_cache/
+
+# виртуальное окружение
+.venv/
+venv/
+
+#настройки редакторов
+.vscode/
+.idea/
+
+#системные 
+.DS_Store
+Thumbs.db
